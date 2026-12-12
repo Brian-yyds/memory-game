@@ -147,6 +147,23 @@
     .stats{margin:6px 0 4px;} .stat .v{font-size:20px;} .status{min-height:44px;} .status .main{font-size:18px;}
     .board{width:min(100%, calc(100dvh - 250px), 420px);}
   }
+  /* 较矮的屏幕：压缩首页弹窗，保证「开始游戏」和最高分无需滚动即可看到 */
+  @media (max-height:720px){
+    .overlay{padding-top:calc(env(safe-area-inset-top,0px) + 8px); padding-bottom:calc(env(safe-area-inset-bottom,0px) + 8px);}
+    .panel{padding:16px 18px 14px;}
+    .panel h1{font-size:28px;}
+    .demo{grid-template-columns:repeat(3,26px); gap:5px; margin:2px auto;}
+    .demo i{width:26px; height:26px; border-radius:7px;}
+    .modes{margin:2px 0 4px;} .mode{min-height:54px; padding:6px;}
+    .rules{margin:8px 0 10px; padding:8px 12px;}
+    .rules div{margin:3px 0; font-size:15px;}
+    .panel .actions{margin-top:12px;}
+    .bestline{margin-top:8px;}
+  }
+  @media (max-height:600px){
+    .demo{display:none;}
+    .panel h1{font-size:26px;}
+  }
   @media (prefers-reduced-motion:reduce){ *{animation-duration:.01ms !important; transition-duration:.01ms !important;} }
 </style>
 </head>
@@ -229,7 +246,8 @@
   var best = readBest();
 
   var state = "idle"; // idle | show | input | transition | over
-  var level = 1, score = 0, gridN = 3, tiles = [];
+  var START_LEVEL = 3; // 开局从原来第 3 关的难度开始
+  var level = START_LEVEL, score = 0, gridN = 3, tiles = [];
   var seq = [], pattern = [], inputIdx = 0, found = {};
   var timers = [], runId = 0;
 
@@ -322,7 +340,7 @@
   // ---- 流程 ----
   function startGame(){
     clearTimers(); runId++;
-    level = 1; score = 0;
+    level = START_LEVEL; score = 0;
     $("startOverlay").classList.remove("show");
     $("overOverlay").classList.remove("show");
     $("bottom").innerHTML = "";
@@ -472,7 +490,7 @@
     clearTimers(); runId++;
     state = "idle";
     $("overOverlay").classList.remove("show");
-    level = 1; score = 0;
+    level = START_LEVEL; score = 0;
     best = readBest();
     buildBoard(3); clearTileStates(); setLocked(true); prog.style.width = "0%";
     updateStats();
@@ -482,8 +500,8 @@
   }
 
   var RULES = {
-    order: '<div><b>1</b><span>格子会按顺序一个个亮起，请记住顺序。</span></div><div><b>2</b><span>亮完后，按相同顺序依次点击格子。</span></div><div><b>3</b><span>每过一关，顺序多一个；点错即结束。</span></div>',
-    space: '<div><b>1</b><span>一些格子会同时亮起，请记住它们的位置。</span></div><div><b>2</b><span>熄灭后，把所有亮过的格子点出来，不分先后。</span></div><div><b>3</b><span>每过一关，亮起的格子更多；点错即结束。</span></div>'
+    order: '<div><b>1</b><span>格子会按顺序一个个亮起，请记住顺序。</span></div><div><b>2</b><span>亮完后，按相同顺序依次点击格子。</span></div><div><b>3</b><span>每过一关，顺序多一个；点错即结束。</span></div><div><b>★</b><span>从第 3 关的难度开始（顺序 4 个）。</span></div>',
+    space: '<div><b>1</b><span>一些格子会同时亮起，请记住它们的位置。</span></div><div><b>2</b><span>熄灭后，把所有亮过的格子点出来，不分先后。</span></div><div><b>3</b><span>每过一关，亮起的格子更多；点错即结束。</span></div><div><b>★</b><span>从第 3 关的难度开始（亮起 5 个）。</span></div>'
   };
   function renderStart(){
     var ms = document.querySelectorAll(".mode");

@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0f1330">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>闪格记忆</title>
+<style>
+  :root{
+    --bg1:#0f1330; --bg2:#1b2150;
+    --card:#232a5c; --tile:#2b3368; --tile2:#343d78;
+    --text:#eef0ff; --muted:#a6addb; --accent:#ffd166; --good:#3ddc97; --bad:#ff5d73;
+    --radius:18px;
+    --gap: clamp(8px, 2.6vw, 12px);
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{height:100%; margin:0; overflow:hidden; overscroll-behavior:none;}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+    color:var(--text);
+    background:radial-gradient(120% 80% at 50% 0%, #252c66 0%, var(--bg1) 60%, #0a0d24 100%);
+    touch-action:manipulation;
+    -webkit-user-select:none; user-select:none;
+    -webkit-touch-callout:none;
+  }
+  button{font:inherit; color:inherit; border:0; background:none; cursor:pointer; touch-action:manipulation;}
+  #app{
+    position:fixed; inset:0;
+    display:flex; flex-direction:column; align-items:center;
+    padding: calc(env(safe-area-inset-top, 0px) + 12px) calc(env(safe-area-inset-right, 0px) + 14px) calc(env(safe-area-inset-bottom, 0px) + 14px) calc(env(safe-area-inset-left, 0px) + 14px);
+    max-width:480px; margin:0 auto; left:0; right:0;
+    width:100%;
+  }
+  .top{width:100%; display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:48px;}
+  .brand{font-size:20px; font-weight:800; letter-spacing:1px;}
+  .brand span{color:var(--accent);}
+  .topbtns{display:flex; gap:8px;}
+  .iconbtn{
+    min-width:48px; height:48px; padding:0 12px; border-radius:14px; background:rgba(255,255,255,.08);
+    display:flex; align-items:center; justify-content:center; font-size:15px; font-weight:600;
+  }
+  .iconbtn:active{background:rgba(255,255,255,.16);}
+  .iconbtn.off{color:var(--muted);}
+  .ic{width:20px; height:20px; margin-right:5px; flex:none;}
+  .stats{width:100%; display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin:10px 0 8px;}
+  .stat{background:rgba(255,255,255,.06); border-radius:14px; padding:8px 6px; text-align:center;}
+  .stat .k{font-size:12px; color:var(--muted);}
+  .stat .v{font-size:24px; font-weight:800; line-height:1.2; font-variant-numeric:tabular-nums;}
+  .stat.best .v{color:var(--accent);}
+  .status{
+    width:100%; min-height:52px; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    text-align:center; margin-bottom:6px;
+  }
+  .status .main{font-size:20px; font-weight:700;}
+  .status .sub{font-size:14px; color:var(--muted); margin-top:2px;}
+  .status.good .main{color:var(--good);}
+  .status.bad .main{color:var(--bad);}
+  .status.show .main{color:var(--accent);}
+  .boardwrap{flex:1; width:100%; display:flex; align-items:center; justify-content:center; min-height:0; position:relative;}
+  .board{
+    display:grid; gap:var(--gap);
+    width:min(100%, calc(100dvh - 290px), 420px);
+    aspect-ratio:1/1;
+    transition:transform .1s;
+  }
+  .tile{
+    position:relative; border-radius:var(--radius);
+    background:linear-gradient(160deg, var(--tile2), var(--tile));
+    box-shadow: inset 0 -4px 0 rgba(0,0,0,.25), 0 4px 14px rgba(0,0,0,.25);
+    display:flex; align-items:center; justify-content:center;
+    font-size:clamp(22px, 8vw, 36px);
+    transition:background .12s, transform .08s, box-shadow .12s, opacity .2s;
+    overflow:hidden;
+  }
+  .tile .mark{opacity:.82;}
+  .tile.lit{
+    background:var(--c);
+    box-shadow: 0 0 0 3px rgba(255,255,255,.85) inset, 0 0 28px var(--c);
+    transform:scale(1.04);
+  }
+  .tile.lit .mark{opacity:1; filter:none;}
+  .tile.ok{background:var(--c); box-shadow:0 0 0 3px var(--good) inset, 0 0 20px var(--c);}
+  .tile.ok .mark{opacity:1;}
+  .tile.bad{background:var(--bad) !important; box-shadow:0 0 0 3px #fff inset;}
+  .tile.reveal{background:var(--c); animation:pulse .5s ease-in-out 3;}
+  .tile.reveal .mark{opacity:1;}
+  .tile.pressed{transform:scale(.93);}
+  .board.locked .tile{cursor:default;}
+  .board.input .tile:active{transform:scale(.93);}
+  @keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.1)}}
+  @keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-8px)}40%{transform:translateX(8px)}60%{transform:translateX(-6px)}80%{transform:translateX(6px)}}
+  .board.shake{animation:shake .4s;}
+  .progress{width:min(100%, 420px); height:8px; background:rgba(255,255,255,.08); border-radius:8px; overflow:hidden; margin-top:10px;}
+  .progress i{display:block; height:100%; width:0; background:linear-gradient(90deg,var(--good),#7cf0c0); transition:width .15s;}
+  .bottom{width:100%; display:flex; justify-content:center; gap:10px; margin-top:12px; min-height:52px;}
+  .btn{
+    min-height:52px; padding:0 26px; border-radius:16px; font-size:18px; font-weight:700;
+    background:rgba(255,255,255,.1); display:inline-flex; align-items:center; justify-content:center;
+  }
+  .btn:active{transform:scale(.97);}
+  .btn.primary{background:linear-gradient(180deg,#ffd97a,#ffb703); color:#2a1f00; box-shadow:0 6px 0 #c98a00;}
+  .btn.primary:active{box-shadow:0 2px 0 #c98a00; transform:translateY(4px);}
+  .overlay{
+    position:fixed; inset:0; z-index:10; display:none; align-items:center; justify-content:center;
+    background:rgba(8,10,28,.72); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px);
+    padding: calc(env(safe-area-inset-top,0px) + 16px) 18px calc(env(safe-area-inset-bottom,0px) + 16px);
+  }
+  .overlay.show{display:flex;}
+  .panel{
+    width:100%; max-width:400px; background:linear-gradient(180deg,#2a3170,#1e2454);
+    border:1px solid rgba(255,255,255,.1); border-radius:26px; padding:26px 22px 22px; text-align:center;
+    box-shadow:0 20px 60px rgba(0,0,0,.5);
+    max-height:100%; overflow:auto;
+  }
+  .panel h1{margin:0 0 6px; font-size:34px; letter-spacing:2px;}
+  .panel h1 span{color:var(--accent);}
+  .panel h2{margin:0 0 10px; font-size:28px;}
+  .panel p{margin:6px 0; color:var(--muted); font-size:16px; line-height:1.6;}
+  .rules{text-align:left; margin:14px 0 16px; padding:12px 14px; background:rgba(0,0,0,.18); border-radius:16px;}
+  .rules div{display:flex; gap:10px; align-items:flex-start; font-size:16px; line-height:1.5; margin:6px 0;}
+  .rules b{color:var(--accent); flex:none;}
+  .demo{display:grid; grid-template-columns:repeat(3,34px); gap:6px; justify-content:center; margin:6px auto 4px;}
+  .demo i{width:34px; height:34px; border-radius:9px; background:var(--tile2);}
+  .demo i.on{background:var(--accent); box-shadow:0 0 14px var(--accent);}
+  .bestline{font-size:16px; color:var(--muted); margin-top:10px;}
+  .bestline strong{color:var(--accent); font-size:20px;}
+  .result{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:14px 0 6px;}
+  .result div{background:rgba(0,0,0,.18); border-radius:16px; padding:10px;}
+  .result .k{font-size:13px; color:var(--muted);}
+  .result .v{font-size:32px; font-weight:800;}
+  .newrec{display:inline-block; background:var(--accent); color:#2a1f00; font-weight:800; border-radius:999px; padding:4px 14px; font-size:15px; margin-top:4px;}
+  .panel .actions{display:flex; flex-direction:column; gap:10px; margin-top:16px;}
+  .panel .btn{width:100%;}
+  .modes{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:4px 0 6px;}
+  .mode{min-height:64px; border-radius:16px; background:rgba(255,255,255,.07); border:2px solid transparent; padding:8px; text-align:center;}
+  .mode .t{font-size:17px; font-weight:700;}
+  .mode .d{font-size:12px; color:var(--muted); margin-top:2px;}
+  .mode.sel{border-color:var(--accent); background:rgba(255,209,102,.12);}
+  .toast{
+    position:fixed; left:50%; transform:translateX(-50%); bottom:calc(env(safe-area-inset-bottom,0px) + 90px);
+    background:rgba(0,0,0,.7); padding:8px 16px; border-radius:999px; font-size:14px; opacity:0; transition:opacity .2s; pointer-events:none; z-index:20;
+  }
+  .toast.show{opacity:1;}
+  @media (max-height:640px){
+    .stats{margin:6px 0 4px;} .stat .v{font-size:20px;} .status{min-height:44px;} .status .main{font-size:18px;}
+    .board{width:min(100%, calc(100dvh - 250px), 420px);}
+  }
+  @media (prefers-reduced-motion:reduce){ *{animation-duration:.01ms !important; transition-duration:.01ms !important;} }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="top">
+    <div class="brand">闪格<span>记忆</span></div>
+    <div class="topbtns">
+      <button class="iconbtn" id="btnSound" aria-label="音效开关"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16 8.5a4.5 4.5 0 0 1 0 7M18.5 6a8 8 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>音效</span></button>
+      <button class="iconbtn" id="btnHome" aria-label="返回首页">首页</button>
+    </div>
+  </div>
+  <div class="stats">
+    <div class="stat"><div class="k">关卡</div><div class="v" id="stLevel">1</div></div>
+    <div class="stat"><div class="k">得分</div><div class="v" id="stScore">0</div></div>
+    <div class="stat best"><div class="k">最高分</div><div class="v" id="stBest">0</div></div>
+  </div>
+  <div class="status" id="status"><div class="main" id="statusMain">准备好了吗？</div><div class="sub" id="statusSub">&nbsp;</div></div>
+  <div class="boardwrap"><div class="board locked" id="board" aria-label="记忆格子"></div></div>
+  <div class="progress"><i id="prog"></i></div>
+  <div class="bottom" id="bottom"></div>
+</div>
+
+<div class="overlay show" id="startOverlay" role="dialog" aria-modal="true">
+  <div class="panel">
+    <h1>闪格<span>记忆</span></h1>
+    <p>记住亮起的格子，练练你的记忆力</p>
+    <div class="demo" id="demo" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="modes" role="radiogroup" aria-label="玩法">
+      <button class="mode sel" data-mode="order" role="radio" aria-checked="true"><div class="t">顺序记忆</div><div class="d">按亮起的顺序点回来</div></button>
+      <button class="mode" data-mode="space" role="radio" aria-checked="false"><div class="t">位置记忆</div><div class="d">点出所有亮过的格子</div></button>
+    </div>
+    <div class="rules" id="rules"></div>
+    <button class="btn primary" id="btnStart">开始游戏</button>
+    <div class="bestline" id="startBest"></div>
+  </div>
+</div>
+
+<div class="overlay" id="overOverlay" role="dialog" aria-modal="true">
+  <div class="panel">
+    <h2 id="overTitle">游戏结束</h2>
+    <p id="overReason"></p>
+    <div id="newRecWrap"></div>
+    <div class="result">
+      <div><div class="k">本局得分</div><div class="v" id="overScore">0</div></div>
+      <div><div class="k">最高分</div><div class="v" id="overBest" style="color:var(--accent)">0</div></div>
+    </div>
+    <p id="overLevel"></p>
+    <div class="actions">
+      <button class="btn primary" id="btnAgain">再来一局</button>
+      <button class="btn" id="btnOverHome">返回首页</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  "use strict";
+  var COLORS = ["#ff6b6b","#ffa94d","#ffd43b","#69db7c","#38d9a9","#4dabf7","#748ffc","#da77f2","#f783ac",
+                "#ff8787","#ffc078","#ffe066","#8ce99a","#63e6be","#74c0fc","#91a7ff"];
+  var MARKS = ["🍎","🍊","🍋","🍏","🥝","🫐","🍇","🍆","🍑","🍓","🥕","🌽","🍉","🍈","🍐","🍒"];
+  var KEY_BEST = "flashgrid_best_v1";
+  var KEY_MODE = "flashgrid_mode_v1";
+  var KEY_SOUND = "flashgrid_sound_v1";
+
+  // ---- 存储容错（file://、隐私模式可能不可用）----
+  var mem = {};
+  var store = {
+    get:function(k){ try{ var v = window.localStorage.getItem(k); return v===null ? (k in mem ? mem[k] : null) : v; }catch(e){ return k in mem ? mem[k] : null; } },
+    set:function(k,v){ mem[k]=String(v); try{ window.localStorage.setItem(k,String(v)); }catch(e){} }
+  };
+
+  var $ = function(id){ return document.getElementById(id); };
+  var board=$("board"), statusEl=$("status"), statusMain=$("statusMain"), statusSub=$("statusSub");
+  var stLevel=$("stLevel"), stScore=$("stScore"), stBest=$("stBest"), prog=$("prog");
+
+  var mode = store.get(KEY_MODE) === "space" ? "space" : "order";
+  var soundOn = store.get(KEY_SOUND) !== "0";
+  var best = readBest();
+
+  var state = "idle"; // idle | show | input | transition | over
+  var level = 1, score = 0, gridN = 3, tiles = [];
+  var seq = [], pattern = [], inputIdx = 0, found = {};
+  var timers = [], runId = 0;
+
+  function readBest(){
+    var out = {order:0, space:0};
+    try{ var o = JSON.parse(store.get(KEY_BEST) || "{}"); if(o && typeof o==="object"){ out.order = +o.order||0; out.space = +o.space||0; } }catch(e){}
+    return out;
+  }
+  function saveBest(){ store.set(KEY_BEST, JSON.stringify(best)); }
+
+  function later(fn, ms){ var id = setTimeout(fn, ms); timers.push(id); return id; }
+  function clearTimers(){ for(var i=0;i<timers.length;i++) clearTimeout(timers[i]); timers = []; }
+
+  // ---- 音效 ----
+  var actx = null;
+  function audio(){
+    if(!soundOn) return null;
+    try{
+      if(!actx){ var AC = window.AudioContext || window.webkitAudioContext; if(!AC) return null; actx = new AC(); }
+      if(actx.state === "suspended") actx.resume();
+      return actx;
+    }catch(e){ return null; }
+  }
+  function tone(freq, dur, type, vol, delay){
+    var ac = audio(); if(!ac) return;
+    try{
+      var t0 = ac.currentTime + (delay||0);
+      var o = ac.createOscillator(), g = ac.createGain();
+      o.type = type || "sine"; o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(vol||0.18, t0+0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0+dur);
+      o.connect(g); g.connect(ac.destination); o.start(t0); o.stop(t0+dur+0.05);
+    }catch(e){}
+  }
+  var NOTES = [330,370,415,440,494,554,587,659,740, 349,392,440,466,523,587,622];
+  function tileSound(i){ tone(NOTES[i % NOTES.length], 0.28, "triangle", 0.2); }
+  function vibrate(p){ try{ if(navigator.vibrate) navigator.vibrate(p); }catch(e){} }
+
+  // ---- 界面 ----
+  function setStatus(main, sub, cls){
+    statusMain.textContent = main; statusSub.textContent = sub || "\u00a0";
+    statusEl.className = "status" + (cls ? " " + cls : "");
+  }
+  function updateStats(){
+    stLevel.textContent = level; stScore.textContent = score; stBest.textContent = best[mode];
+  }
+  function buildBoard(n){
+    gridN = n; board.innerHTML = ""; tiles = [];
+    board.style.gridTemplateColumns = "repeat(" + n + ", 1fr)";
+    for(var i=0;i<n*n;i++){
+      var b = document.createElement("button");
+      b.className = "tile"; b.type = "button"; b.dataset.i = i;
+      b.style.setProperty("--c", COLORS[i]);
+      b.setAttribute("aria-label", "第" + (Math.floor(i/n)+1) + "行第" + (i%n+1) + "格");
+      var m = document.createElement("span"); m.className = "mark"; m.textContent = MARKS[i]; m.setAttribute("aria-hidden","true");
+      b.appendChild(m);
+      board.appendChild(b); tiles.push(b);
+    }
+  }
+  function clearTileStates(){
+    for(var i=0;i<tiles.length;i++){ tiles[i].classList.remove("lit","ok","bad","reveal","pressed"); }
+  }
+  function setLocked(locked){
+    board.classList.toggle("locked", locked);
+    board.classList.toggle("input", !locked);
+  }
+
+  // ---- 难度 ----
+  function gridFor(lv){ return lv >= 9 ? 4 : 3; }
+  function seqLen(lv){ return lv + 1; }          // 第1关 2 个，每关 +1
+  function patCount(lv){ return Math.min(2 + lv, gridFor(lv)*gridFor(lv) - 2); } // 第1关 3 个
+  function showSpeed(lv){ return Math.max(320, 640 - (lv-1)*30); }
+
+  function rnd(n){ return Math.floor(Math.random()*n); }
+  function makeSeq(len, total){
+    var s = [];
+    for(var i=0;i<len;i++){
+      var c; do { c = rnd(total); } while(i>0 && c === s[i-1]); // 避免连续重复同一格，便于看清
+      s.push(c);
+    }
+    return s;
+  }
+  function makePattern(count, total){
+    var all = []; for(var i=0;i<total;i++) all.push(i);
+    for(var j=all.length-1;j>0;j--){ var k = rnd(j+1); var t=all[j]; all[j]=all[k]; all[k]=t; }
+    return all.slice(0, count);
+  }
+
+  // ---- 流程 ----
+  function startGame(){
+    clearTimers(); runId++;
+    level = 1; score = 0;
+    $("startOverlay").classList.remove("show");
+    $("overOverlay").classList.remove("show");
+    $("bottom").innerHTML = "";
+    buildBoard(gridFor(level));
+    updateStats();
+    startLevel();
+  }
+
+  function startLevel(){
+    var id = runId;
+    clearTimers();
+    clearTileStates();
+    var n = gridFor(level);
+    if(n !== gridN){
+      buildBoard(n);
+      setStatus("棋盘变大了！", "升级为 " + n + "×" + n + " 格", "show");
+      setLocked(true);
+      later(function(){ if(id===runId) beginShow(); }, 1300);
+      state = "transition";
+      return;
+    }
+    beginShow();
+  }
+
+  function beginShow(){
+    var id = runId;
+    clearTileStates();
+    setLocked(true);
+    inputIdx = 0; found = {};
+    prog.style.width = "0%";
+    updateStats();
+    var total = gridN*gridN;
+    state = "show";
+    if(mode === "order"){
+      seq = makeSeq(seqLen(level), total);
+      setStatus("仔细看…", "记住亮起的顺序（共 " + seq.length + " 个）", "show");
+      var sp = showSpeed(level), on = Math.round(sp*0.62), off = sp - on;
+      var t = 700;
+      seq.forEach(function(cell, k){
+        later(function(){ if(id!==runId) return; tiles[cell].classList.add("lit"); tileSound(cell); }, t);
+        later(function(){ if(id!==runId) return; tiles[cell].classList.remove("lit"); }, t + on);
+        t += on + off;
+      });
+      later(function(){ if(id!==runId) return; enterInput(); }, t + 100);
+    } else {
+      pattern = makePattern(patCount(level), total);
+      setStatus("仔细看…", "记住亮起的 " + pattern.length + " 个格子", "show");
+      var dur = Math.max(1200, 1900 + pattern.length*120 - (level-1)*60);
+      later(function(){
+        if(id!==runId) return;
+        pattern.forEach(function(c){ tiles[c].classList.add("lit"); });
+        tone(523, 0.3, "triangle", 0.16);
+      }, 500);
+      later(function(){
+        if(id!==runId) return;
+        pattern.forEach(function(c){ tiles[c].classList.remove("lit"); });
+        enterInput();
+      }, 500 + dur);
+    }
+  }
+
+  function enterInput(){
+    state = "input";
+    setLocked(false);
+    if(mode === "order") setStatus("轮到你了", "按刚才的顺序点出来（0/" + seq.length + "）");
+    else setStatus("轮到你了", "点出所有亮过的格子（0/" + pattern.length + "）");
+  }
+
+  function onTile(i){
+    if(state !== "input") return;
+    var id = runId;
+    var el = tiles[i];
+    if(mode === "order"){
+      if(i === seq[inputIdx]){
+        inputIdx++;
+        el.classList.add("ok"); tileSound(i); vibrate(12);
+        later(function(){ if(id===runId) el.classList.remove("ok"); }, 220);
+        prog.style.width = (inputIdx / seq.length * 100) + "%";
+        if(inputIdx >= seq.length){ levelClear(); }
+        else setStatus("轮到你了", "按刚才的顺序点出来（" + inputIdx + "/" + seq.length + "）");
+      } else {
+        el.classList.add("bad");
+        gameOver("点错顺序了", i, [seq[inputIdx]]);
+      }
+    } else {
+      if(found[i]) return; // 已点过的正确格子，忽略
+      if(pattern.indexOf(i) >= 0){
+        found[i] = true;
+        el.classList.add("ok"); tileSound(i); vibrate(12);
+        var cnt = Object.keys(found).length;
+        prog.style.width = (cnt / pattern.length * 100) + "%";
+        if(cnt >= pattern.length){ levelClear(); }
+        else setStatus("轮到你了", "点出所有亮过的格子（" + cnt + "/" + pattern.length + "）");
+      } else {
+        el.classList.add("bad");
+        var missed = pattern.filter(function(c){ return !found[c]; });
+        gameOver("这个格子刚才没有亮", i, missed);
+      }
+    }
+  }
+
+  function levelClear(){
+    var id = runId;
+    state = "transition";
+    setLocked(true);
+    var gain = mode === "order" ? seq.length * 10 : pattern.length * 10;
+    if(level % 5 === 0) gain += 50; // 每 5 关奖励
+    score += gain;
+    updateStats();
+    setStatus("漂亮！+" + gain, "第 " + level + " 关通过", "good");
+    tone(660, 0.15, "sine", 0.18); tone(880, 0.25, "sine", 0.18, 0.12);
+    vibrate([20,40,20]);
+    level++;
+    later(function(){ if(id===runId) startLevel(); }, 1100);
+  }
+
+  function gameOver(reason, wrongIdx, answer){
+    var id = runId;
+    state = "over";
+    setLocked(true);
+    board.classList.add("shake");
+    later(function(){ board.classList.remove("shake"); }, 450);
+    tone(160, 0.45, "sawtooth", 0.14);
+    vibrate(180);
+    setStatus("出错了", reason + "，正确的格子已标出", "bad");
+    later(function(){
+      if(id!==runId) return;
+      answer.forEach(function(c){ tiles[c].classList.add("reveal"); });
+    }, 350);
+    var prev = best[mode];
+    var isNew = score > prev;
+    if(isNew){ best[mode] = score; saveBest(); }
+    updateStats();
+    later(function(){
+      if(id!==runId) return;
+      $("overTitle").textContent = "游戏结束";
+      $("overReason").textContent = reason + "。刚才正确的格子已用闪烁标出。";
+      $("overScore").textContent = score;
+      $("overBest").textContent = best[mode];
+      $("overLevel").textContent = (mode === "order" ? "顺序记忆" : "位置记忆") + " · 到达第 " + level + " 关";
+      $("newRecWrap").innerHTML = isNew ? '<span class="newrec">★ 新纪录！</span>' : "";
+      $("overOverlay").classList.add("show");
+    }, 1500);
+  }
+
+  function goHome(){
+    clearTimers(); runId++;
+    state = "idle";
+    $("overOverlay").classList.remove("show");
+    level = 1; score = 0;
+    best = readBest();
+    buildBoard(3); clearTileStates(); setLocked(true); prog.style.width = "0%";
+    updateStats();
+    setStatus("准备好了吗？", "选择玩法后点「开始游戏」");
+    renderStart();
+    $("startOverlay").classList.add("show");
+  }
+
+  var RULES = {
+    order: '<div><b>1</b><span>格子会按顺序一个个亮起，请记住顺序。</span></div><div><b>2</b><span>亮完后，按相同顺序依次点击格子。</span></div><div><b>3</b><span>每过一关，顺序多一个；点错即结束。</span></div>',
+    space: '<div><b>1</b><span>一些格子会同时亮起，请记住它们的位置。</span></div><div><b>2</b><span>熄灭后，把所有亮过的格子点出来，不分先后。</span></div><div><b>3</b><span>每过一关，亮起的格子更多；点错即结束。</span></div>'
+  };
+  function renderStart(){
+    var ms = document.querySelectorAll(".mode");
+    for(var i=0;i<ms.length;i++){
+      var sel = ms[i].dataset.mode === mode;
+      ms[i].classList.toggle("sel", sel); ms[i].setAttribute("aria-checked", sel ? "true" : "false");
+    }
+    $("rules").innerHTML = RULES[mode];
+    $("startBest").innerHTML = "最高分 · 顺序记忆 <strong>" + best.order + "</strong> · 位置记忆 <strong>" + best.space + "</strong>";
+  }
+  function renderSound(){
+    var b = $("btnSound");
+    b.innerHTML = soundOn ? '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16 8.5a4.5 4.5 0 0 1 0 7M18.5 6a8 8 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>音效</span>' : '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16.5 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>静音</span>';
+    b.classList.toggle("off", !soundOn);
+  }
+
+  // ---- 事件 ----
+  board.addEventListener("pointerdown", function(e){
+    var t = e.target.closest ? e.target.closest(".tile") : null;
+    if(!t) return;
+    e.preventDefault();
+    onTile(+t.dataset.i);
+  });
+  // 键盘兜底（无障碍）
+  board.addEventListener("keydown", function(e){
+    if(e.key !== "Enter" && e.key !== " ") return;
+    var t = e.target.closest ? e.target.closest(".tile") : null;
+    if(!t) return;
+    e.preventDefault(); onTile(+t.dataset.i);
+  });
+  $("btnStart").addEventListener("click", function(){ audio(); startGame(); });
+  $("btnAgain").addEventListener("click", function(){ audio(); startGame(); });
+  $("btnHome").addEventListener("click", goHome);
+  $("btnOverHome").addEventListener("click", goHome);
+  $("btnSound").addEventListener("click", function(){
+    soundOn = !soundOn; store.set(KEY_SOUND, soundOn ? "1" : "0"); renderSound();
+    if(soundOn) tone(660, 0.15);
+  });
+  var modeBtns = document.querySelectorAll(".mode");
+  for(var mi=0; mi<modeBtns.length; mi++){
+    modeBtns[mi].addEventListener("click", function(){
+      mode = this.dataset.mode; store.set(KEY_MODE, mode); renderStart(); updateStats();
+    });
+  }
+  // 防止双击缩放、双指缩放、长按菜单、滚动
+  document.addEventListener("dblclick", function(e){ e.preventDefault(); }, {passive:false});
+  document.addEventListener("gesturestart", function(e){ e.preventDefault(); });
+  document.addEventListener("contextmenu", function(e){ e.preventDefault(); });
+  document.addEventListener("touchmove", function(e){ if(e.touches.length > 1 || !e.target.closest(".panel")) e.preventDefault(); }, {passive:false});
+  document.addEventListener("visibilitychange", function(){
+    // 切到后台再回来时，若正在演示则重新演示本关，避免漏看
+    if(!document.hidden && state === "show"){ clearTimers(); clearTileStates(); later(beginShow, 400); }
+  });
+
+  // 首页演示动画
+  var demoCells = $("demo").children, demoStep = 0, demoSeq = [0,4,7,5,2];
+  setInterval(function(){
+    if(!$("startOverlay").classList.contains("show")) return;
+    for(var i=0;i<demoCells.length;i++) demoCells[i].classList.remove("on");
+    if(demoStep < demoSeq.length) demoCells[demoSeq[demoStep]].classList.add("on");
+    demoStep = (demoStep + 1) % (demoSeq.length + 2);
+  }, 450);
+
+  buildBoard(3); setLocked(true); renderStart(); renderSound(); updateStats();
+  setStatus("准备好了吗？", "选择玩法后点「开始游戏」");
+
+})();
+</script>
+</body>
+</html>
